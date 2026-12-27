@@ -75,8 +75,15 @@ for i, p in enumerate(prompts):
     encoded = urllib.parse.quote(p)
     url = f"https://image.pollinations.ai/prompt/{encoded}?width=1080&height=1920&nologo=true&seed={i+42}"
 
+try:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=90) as resp, open(img_path, "wb") as out:
+        out.write(resp.read())
+except Exception as e:
+    print(f"Pollinations failed ({e}), using fallback image...")
+    fallback_url = f"https://picsum.photos/seed/{i+42}/1080/1920"
+    req = urllib.request.Request(fallback_url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=60) as resp, open(img_path, "wb") as out:
         out.write(resp.read())
 
     frames = int(scene_duration * 30)
