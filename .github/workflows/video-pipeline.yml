@@ -1,0 +1,48 @@
+name: Video AI Pipeline
+
+on:
+  workflow_dispatch: # باش تشغلو بيديك وقتما بغيتي
+
+jobs:
+  process-video:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Create Folders
+        run: mkdir -p temp output
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Whisper & Gemini
+        run: |
+          pip install openai-whisper google-genai
+
+      - name: Run Pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          # 1. استخراج النص بـ Whisper
+          whisper input/video.mp4 --model base --output_format srt --output_dir temp/
+          
+          # 2. تشغيل Gemini
+          python script.py
+          
+          # 3. لصق الترجمة (Subtitles) على الفيديو بـ FFmpeg
+          ffmpeg -i input/video.mp4 -vf subtitles=temp/video.srt -c:a copy output/final.mp4
+
+      - name: Upload Result
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-video-and-summary
+          path: output/
