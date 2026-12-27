@@ -1,63 +1,35 @@
-name: Video AI Pipeline
+name: Story to Video AI
 
 on:
   workflow_dispatch:
 
 jobs:
-  process-video:
+  build-video:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Create Folders
-        run: mkdir -p temp output
-
       - name: Install FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
-      - name: Install Tools (Whisper, Gemini, Playwright)
+      - name: Install Dependencies
         run: |
-          pip install openai-whisper google-genai playwright
-          playwright install chromium
+          pip install --upgrade pip
+          pip install openai-whisper google-genai edge-tts
 
-      - name: Run AI Video Pipeline
+      - name: Generate Story Video
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          # 1. استخراج النص والوقت بـ Whisper
-          whisper input/video.mp4 --model base --output_format srt --output_dir temp/
-          
-          # 2. Gemini كيكتب كود HTML/CSS على حساب الفيديو
-          python script.py
-          
-          # 3. تحويل HTML/CSS لصورة شفافة (HyperFrames-style)
-          python -c "
-          from playwright.sync_api import sync_playwright
-          with sync_playwright() as p:
-              browser = p.chromium.launch()
-              page = browser.new_page(viewport={'width': 1080, 'height': 300})
-              page.goto('file://' + __import__('os').path.abspath('temp/overlay.html'))
-              page.wait_for_timeout(1000)
-              page.screenshot(path='temp/overlay.png', omit_background=True)
-              browser.close()
-          "
-          
-          # 4. FFmpeg: لصق بطاقة Gemini (أول 5 ثواني) + الترجمة (Subtitles)
-          ffmpeg -i input/video.mp4 -i temp/overlay.png \
-            -filter_complex "[0:v][1:v]overlay=(W-w)/2:60:enable='between(t,0,5)',subtitles=temp/video.srt[v]" \
-            -map "[v]" -map 0:a? -c:a copy output/final.mp4
+        run: python script.py
 
-      - name: Upload Result
+      - name: Upload Final Video
         uses: actions/upload-artifact@v4
         with:
-          name: final-ai-video
-          path: output/
+          name: final-story-video
+          path: output/final_story.mp4
