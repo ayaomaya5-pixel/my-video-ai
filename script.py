@@ -42,7 +42,7 @@ print(f"مدة الصوت: {total_duration:.2f} ثانية")
 print("2/5 جاري تقسيم القصة لمشاهد بـ Gemini...")
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
-num_scenes = max(3, int(total_duration // 5))
+num_scenes = min(15, max(3, int(total_duration // 5)))
 prompt = f"""
 Divide the following story into {num_scenes} visual scenes suitable for a vertical short video.
 Return ONLY a valid JSON array of {num_scenes} strings.
@@ -98,8 +98,12 @@ except Exception as e:
     clips.append(clip_path)
 
 # جمع المقاطع في فيديو واحد
+valid_clips = [c for c in clips if os.path.exists(c) and os.path.getsize(c) > 1000]
+if not valid_clips:
+    raise RuntimeError("No valid video clips were generated!")
+
 with open("temp/concat.txt", "w", encoding="utf-8") as f:
-    for c in clips:
+    for c in valid_clips:
         f.write(f"file '{os.path.abspath(c)}'\n")
 
 print("4/5 جاري دمج المشاهد مع الصوت...")
