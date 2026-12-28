@@ -190,7 +190,10 @@ if len(clips) == 1:
     subprocess.run(
         [
             "ffmpeg", "-y", "-i", clips[0], "-i", AUDIO_PATH,
-            "-c:v", "copy", "-c:a", "aac", "-shortest", merged_path,
+            "-c:v", "libx264", "-profile:v", "high", "-level", "4.1",
+            "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", "20",
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+            "-shortest", merged_path,
         ],
         check=True,
     )
@@ -215,37 +218,67 @@ else:
         last_label = out_label
         accumulated = offset + clip_durations[idx]
 
+    filter_parts.append(f"{last_label}format=yuv420p[vout]")
+
     cmd.extend([
         "-filter_complex", ";".join(filter_parts),
-        "-map", last_label,
+        "-map", "[vout]",
         "-map", f"{len(clips)}:a",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "20",
-        "-c:a", "aac", "-shortest",
+        "-c:v", "libx264", "-profile:v", "high", "-level", "4.1",
+        "-preset", "fast", "-crf", "20",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+        "-shortest",
         merged_path,
     ])
     subprocess.run(cmd, check=True)
 
-# 6. توليد الترجمة بـ Whisper ودمجها
+# 6. توليد الترجمة بـ Whisper ودمجها بتوافق عالٍ مع ويندوز
 print("5/5 جاري إضافة الترجمة (Subtitles)...")
-subprocess.run(
+output_path = "output/final_story.mp4"
+srt_path = "temp/voice.srt"
+
+whisper_res = subprocess.run(
     [
         "whisper", AUDIO_PATH, "--model", "base", "--output_format", "srt",
         "--output_dir", "temp",
     ],
-    check=True,
+    capture_output=True, text=True,
 )
 
-srt_path = "temp/voice.srt"
-output_path = "output/final_story.mp4"
+sub_ok = False
+if whisper_res.returncode == 0 and os.path.exists(srt_path) and os.path.getsize(srt_path) > 0:
+    escaped_srt = os.path.abspath(srt_path).replace("\\", "/").replace(":", "\\:")
+    sub_res = subprocess.run(
+        [
+            "ffmpeg", "-y", "-i", merged_path,
+            "-vf", (
+                f"subtitles='{escaped_srt}':force_style="
+                "'FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,"
+                "BorderStyle=1,Outline=2,Alignment=2,MarginV=80',format=yuv420p"
+            ),
+            "-c:v", "libx264", "-profile:v", "high", "-level", "4.1",
+            "-preset", "fast", "-crf", "20",
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+            output_path,
+        ],
+        capture_output=True, text=True,
+    )
+    if sub_res.returncode == 0 and os.path.exists(output_path) and os.path.getsize(output_path) > 10000:
+        sub_ok = True
+    else:
+        print("تنبيه: تعذر حرق الترجمة، سيتم حفظ الفيديو بدونها:", sub_res.stderr[-200:])
 
-subprocess.run(
-    [
-        "ffmpeg", "-y", "-i", merged_path,
-        "-vf", f"subtitles={srt_path}:force_style='FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Alignment=2,MarginV=80'",
-        "-c:v", "libx264", "-preset", "fast", "-c:a", "copy",
-        output_path,
-    ],
-    check=True,
-)
+if not sub_ok:
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-i", merged_path,
+            "-vf", "format=yuv420p",
+            "-c:v", "libx264", "-profile:v", "high", "-level", "4.1",
+            "-preset", "fast", "-crf", "20",
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+            output_path,
+        ],
+        check=True,
+    )
 
 print("تم! الفيديو جاهز فـ:", output_path)
