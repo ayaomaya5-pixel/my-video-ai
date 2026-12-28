@@ -81,7 +81,7 @@ char_bible = plan.get("character_bible", "Cinematic protagonist, consistent outf
 loc_bible = plan.get("location_bible", "Atmospheric vertical environment, rich depth")
 scenes = plan.get("scenes", [])
 
-if not isinstance(scenes) or not scenes:
+if not isinstance(scenes, list) or not scenes:
     scenes = [
         {"prompt": f"{char_bible}, {loc_bible}, wide establishing shot", "motion": "zoom_in"}
         for _ in range(num_scenes)
